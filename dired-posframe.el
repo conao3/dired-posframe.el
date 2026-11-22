@@ -1,4 +1,4 @@
-;;; dired-posframe.el --- Peep dired items using posframe  -*- lexical-binding: t; -*-
+;;; dired-posframe.el --- Peep Dired items using posframe  -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2020  Naoya Yamashita
 
@@ -23,7 +23,7 @@
 
 ;;; Commentary:
 
-;; Peep dired items using posframe.
+;; Peep Dired items using posframe.
 
 ;; To use this package, simply add this to your init.el:
 ;;   (add-hook 'dired-mode-hook 'dired-posframe-mode)
@@ -38,7 +38,7 @@
 (require 'dired)
 
 (defgroup dired-posframe nil
-  "Peep dired items using posframe."
+  "Peep Dired items using posframe."
   :group 'convenience
   :link '(url-link :tag "Github" "https://github.com/conao3/dired-posframe.el"))
 
@@ -115,7 +115,7 @@ When 0, no border is showed."
   :group 'dired-posframe)
 
 (defface dired-posframe-border
-  '((t (:inherit default :background "gray50")))
+  '((t (:background "gray50")))
   "Face used by the dired-posframe's border."
   :group 'dired-posframe)
 
@@ -227,7 +227,7 @@ Features:
   (posframe-hide dired-posframe-buffer))
 
 (defun dired-posframe--show ()
-  "Show dired-posframe for current dired item."
+  "Show dired-posframe for current Dired item."
   (setq dired-posframe--recent-show-point (point))
   (setq dired-posframe--recent-show-buffer (current-buffer))
   (let ((path (dired-get-filename nil 'noerror))
