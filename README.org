@@ -1,11 +1,14 @@
-#+title: dired-posframe
 #+author: conao3
 
-[[https://github.com/conao3/dired-posframe.el][https://raw.githubusercontent.com/conao3/files/master/blob/headers/png/dired-posframe.el.png]]
+#+html: <p align="center"><img src="docs/assets/banner.png" alt="dired-posframe.el: Preview dired items in a floating posframe as you move between them" width="880"></p>
 
-[[https://github.com/conao3/dired-posframe.el/blob/master/LICENSE][https://img.shields.io/github/license/conao3/dired-posframe.el.svg?style=flat-square]]
-[[https://github.com/conao3/dired-posframe.el/releases][https://img.shields.io/github/tag/conao3/dired-posframe.el.svg?style=flat-square]]
-[[https://github.com/conao3/dired-posframe.el/actions][https://github.com/conao3/dired-posframe.el/workflows/Main%20workflow/badge.svg]]
+#+html: <p align="center"><strong>Preview dired items in a floating posframe as you move between them</strong></p>
+
+#+html: <p align="center"><a href="https://github.com/conao3/dired-posframe.el/actions/workflows/test.yml"><img src="https://github.com/conao3/dired-posframe.el/actions/workflows/test.yml/badge.svg?branch=master" alt="CI"></a> <a href="https://elispore.conao3.com/?q=repo:conao3/dired-posframe.el"><img src="https://img.shields.io/static/v1?label=elispore&message=dired-posframe.el&color=c96442" alt="Elispore"></a> <a href="https://github.com/conao3/dired-posframe.el/releases"><img src="https://img.shields.io/github/v/tag/conao3/dired-posframe.el" alt="Latest tag"></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/conao3/dired-posframe.el" alt="License"></a> <a href="dired-posframe.el"><img src="https://img.shields.io/badge/Emacs-26.1%2B-7F5AB6" alt="Emacs 26.1+"></a> <a href="https://github.com/conao3/dired-posframe.el/stargazers"><img src="https://img.shields.io/github/stars/conao3/dired-posframe.el?style=flat" alt="GitHub stars"></a></p>
+
+#+html: <p align="center"><a href="#installation">Installation</a> | <a href="#usage">Usage</a> | <a href="#customization">Customization</a> | <a href="#license">License</a></p>
+
+#+html: <h1>dired-posframe.el</h1>
 
 Preview files in dired using posframe.
 
