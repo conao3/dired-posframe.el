@@ -36,6 +36,7 @@
 
 (require 'posframe)
 (require 'dired)
+(require 'seq)
 
 (defgroup dired-posframe nil
   "Peep Dired items using posframe."
@@ -60,10 +61,36 @@ You can enable it by listing `major-mode' in this variable."
   :group 'dired-posframe
   :type 'sexp)
 
+(defconst dired-posframe--styles
+  '((frame-bottom-center      . posframe-poshandler-frame-bottom-center)
+    (frame-bottom-left        . posframe-poshandler-frame-bottom-left-corner)
+    (frame-bottom-right       . posframe-poshandler-frame-bottom-right-corner)
+    (frame-center             . posframe-poshandler-frame-center)
+    (frame-top-center         . posframe-poshandler-frame-top-center)
+    (frame-top-left           . posframe-poshandler-frame-top-left-corner)
+    (frame-top-right          . posframe-poshandler-frame-top-right-corner)
+    (point-bottom-left        . posframe-poshandler-point-bottom-left-corner)
+    (point-bottom-left-upward . posframe-poshandler-point-bottom-left-corner-upward)
+    (point-top-left           . posframe-poshandler-point-top-left-corner)
+    (point                    . posframe-poshandler-point-bottom-left-corner)
+    (window-bottom-center     . posframe-poshandler-window-bottom-center)
+    (window-bottom-left       . posframe-poshandler-window-bottom-left-corner)
+    (window-bottom-right      . posframe-poshandler-window-bottom-right-corner)
+    (window-center            . posframe-poshandler-window-center)
+    (window-top-center        . posframe-poshandler-window-top-center)
+    (window-top-left          . posframe-poshandler-window-top-left-corner)
+    (window-top-right         . posframe-poshandler-window-top-right-corner))
+  "Built-in styles and their posframe position handlers.")
+
 (defcustom dired-posframe-style 'point
-  "The style of dired-posframe."
+  "Built-in preview position or a posframe position handler.
+A handler is a function that accepts the INFO plist described in
+`posframe-show' and returns a cons of pixel coordinates (X . Y)."
   :group 'dired-posframe
-  :type 'symbol)
+  :type `(choice
+          ,@(mapcar (lambda (style) (list 'const (car style)))
+                    dired-posframe--styles)
+          function))
 
 (defcustom dired-posframe-font nil
   "The font used by dired-posframe.
@@ -104,10 +131,10 @@ When 0, no border is showed."
                  number))
 
 (defcustom dired-posframe-parameters nil
-  "The frame parameters used by dired-posframe."
+  "Alist of frame parameters passed to `posframe-show'.
+Preview placement is controlled by `dired-posframe-style'."
   :group 'dired-posframe
-  :type '(choice (const :tag "no-parameters" nil)
-                 number))
+  :type '(alist :key-type symbol :value-type sexp))
 
 (defface dired-posframe
   '((t (:inherit default)))
@@ -120,21 +147,26 @@ When 0, no border is showed."
   :group 'dired-posframe)
 
 (defvar dired-posframe-mode)
-(defvar dired-posframe--recent-show-point nil)
-(defvar dired-posframe--recent-show-buffer nil)
-(defvar dired-posframe--recent-hide-buffer nil)
+(defvar dired-posframe-use-post-command-hook)
+(defvar dired-posframe--recent-context nil
+  "Point, buffer and window for the last preview attempt.")
+
+(defun dired-posframe--context ()
+  "Return the current point, buffer and selected window."
+  (list (point) (current-buffer) (selected-window)))
 
 (defun dired-posframe--post-command ()
-  "Hook function for `post-command-hook'.
-This hook function is registered if `dired-posframe-use-post-command-hook'
-is non-nil."
-  (when (or (not dired-posframe-mode)
-            (not (eq dired-posframe--recent-show-buffer (current-buffer))))
-    (dired-posframe--hide))
-  (when (and dired-posframe-mode
-             (not (eq dired-posframe--recent-hide-buffer (current-buffer)))
-             (not (eq dired-posframe--recent-show-point (point))))
-    (dired-posframe--show)))
+  "Hide or update the preview after the current command."
+  (when (and dired-posframe-use-post-command-hook
+             (or dired-posframe-mode dired-posframe--recent-context))
+    (let ((context (dired-posframe--context)))
+      (when (and dired-posframe--recent-context
+                 (not (equal (cdr context) (cdr dired-posframe--recent-context))))
+        (dired-posframe--hide)
+        (setq dired-posframe--recent-context nil))
+      (when (and dired-posframe-mode
+                 (not (equal context dired-posframe--recent-context)))
+        (dired-posframe--show)))))
 
 (defcustom dired-posframe-use-post-command-hook t
   "If non-nil, enable additional useful features using `post-command-hook'.
@@ -158,137 +190,134 @@ Features:
 (defvar dired-posframe-buffer " *dired-posframe-buffer*"
   "The posframe-buffer used by dired-posframe.")
 
-(defvar dired-posframe--display-p nil
-  "The status of `dired-posframe--display'.")
+(defun dired-posframe--face-color (face attribute)
+  "Return FACE's resolved color for ATTRIBUTE, or nil."
+  (let ((color (face-attribute face attribute nil t)))
+    (unless (member color '(unspecified "unspecified-fg" "unspecified-bg"))
+      color)))
 
-(defun dired-posframe--display-1 (buf &optional poshandler)
-  "Show BUF in posframe with POSHANDLER."
-  (if (not (posframe-workable-p))
-      (warn "`posframe' can not be workable in your environment")
+(defun dired-posframe--inside-frame (handler info)
+  "Call HANDLER with INFO and resolve offsets from the right and bottom."
+  (pcase-let* ((`(,x . ,y) (funcall handler info))
+               (frame (plist-get info :posframe))
+               (border (* 2 (or (frame-parameter frame 'internal-border-width) 0))))
+    ;; The combined resize/move API treats negative coordinates literally.
+    (cons (if (< x 0)
+              (+ x (- (plist-get info :parent-frame-width)
+                      (plist-get info :posframe-width)
+                      border
+                      (or (frame-parameter frame 'left-fringe) 0)
+                      (or (frame-parameter frame 'right-fringe) 0)))
+            x)
+          (if (< y 0)
+              (+ y (- (plist-get info :parent-frame-height)
+                      (plist-get info :posframe-height)
+                      border))
+            y))))
+
+(defun dired-posframe--display (buf)
+  "Display BUF via `posframe' by `dired-posframe-style'."
+  (let* ((style dired-posframe-style)
+         (handler (or (cdr (assq style dired-posframe--styles)) style))
+         (handler (if (functionp handler)
+                      handler
+                    #'posframe-poshandler-point-bottom-left-corner))
+         (poshandler
+          (if (and (fboundp 'set-frame-size-and-position-pixelwise)
+                   dired-posframe-width dired-posframe-height
+                   (memq style '(frame-top-right frame-bottom-left frame-bottom-right)))
+              (apply-partially #'dired-posframe--inside-frame handler)
+            handler)))
     (posframe-show
      buf
      :font dired-posframe-font
      :position (point)
      :poshandler poshandler
-     :background-color (face-attribute 'dired-posframe :background nil t)
-     :foreground-color (face-attribute 'dired-posframe :foreground nil t)
+     :background-color (dired-posframe--face-color 'dired-posframe :background)
+     :foreground-color (dired-posframe--face-color 'dired-posframe :foreground)
      :internal-border-width dired-posframe-border-width
-     :internal-border-color (face-attribute 'dired-posframe-border :background nil t)
+     :internal-border-color (dired-posframe--face-color 'dired-posframe-border :background)
      :override-parameters dired-posframe-parameters
      :height dired-posframe-height
      :width dired-posframe-width
-     :min-height (or dired-posframe-min-height
-                     ;; (let ((height (+ ivy-height 1)))
-                     ;;   (min height (or dired-posframe-height height)))
-                     )
-     :min-width (or dired-posframe-min-width
-                    ;; (let ((width (round (* (frame-width) 0.62))))
-                    ;;   (min width (or dired-posframe-width width)))
-                    ))))
-
-(defun dired-posframe--display (buf)
-  "Display BUF via `posframe' by `dired-posframe-style'."
-  (let ((fn (intern (format "dired-posframe--display-at-%s" dired-posframe-style)))
-        (defaultfn (intern (format "dired-posframe--display-at-%s" "point"))))
-    (if (functionp fn)
-        (funcall fn buf)
-      (funcall defaultfn buf))))
-
-(eval
- `(progn
-    ,@(mapcar
-       (lambda (elm)
-         `(defun ,(intern (format "dired-posframe--display-at-%s" (car elm))) (buf)
-            ,(format "Display BUF via `posframe' at %s" (car elm))
-            (dired-posframe--display-1 buf #',(intern (format "posframe-poshandler-%s" (cdr elm))))))
-       '(;; (absolute-x-y             . absolute-x-y)
-         (frame-bottom-center      . frame-bottom-center)
-         (frame-bottom-left        . frame-bottom-left-corner)
-         (frame-bottom-right       . frame-bottom-right-corner)
-         (frame-center             . frame-center)
-         (frame-top-center         . frame-top-center)
-         (frame-top-left           . frame-top-left-corner)
-         (frame-top-right          . frame-top-right-corner)
-         (point-bottom-left        . point-bottom-left-corner)
-         (point-bottom-left-upward . point-bottom-left-corner-upward)
-         (point-top-left           . point-top-left-corner)
-         (point                    . point-bottom-left-corner)
-         (window-bottom-center     . window-bottom-center)
-         (window-bottom-left       . window-bottom-left-corner)
-         (window-bottom-right      . window-bottom-right-corner)
-         (window-center            . window-center)
-         (window-top-center        . window-top-center)
-         (window-top-left          . window-top-left-corner)
-         (window-top-right         . window-top-right-cornerl)))))
+     :min-height dired-posframe-min-height
+     :min-width dired-posframe-min-width)))
 
 (defun dired-posframe--hide ()
-  "Hide dired-posframe."
-  (setq dired-posframe--recent-hide-buffer (current-buffer))
+  "Hide dired-posframe and remove any manual dismissal advice."
+  (advice-remove 'keyboard-quit #'dired-posframe--advice-hide-force)
   (posframe-hide dired-posframe-buffer))
+
+(defun dired-posframe--insert-preview (path switches)
+  "Insert a preview of PATH, using SWITCHES for directory listings.
+Return non-nil when a preview is available."
+  (let ((inhibit-read-only t)
+        (mode 'fundamental-mode))
+    (erase-buffer)
+    (prog1
+        (condition-case nil
+            (cond
+             ((file-directory-p path)
+              (when (file-accessible-directory-p path)
+                (insert-directory (file-name-as-directory path) switches nil t)
+                t))
+             ((and (file-regular-p path) (file-readable-p path))
+              (let ((size (file-attribute-size (file-attributes path))))
+                (if (< dired-posframe-file-size-limit size)
+                    (insert (format "Exceeds limit; %dMB < %dMB"
+                                    (/ dired-posframe-file-size-limit (* 1024 1024))
+                                    (/ size (* 1024 1024))))
+                  (insert-file-contents path)
+                  (let ((candidate (assoc-default path auto-mode-alist #'string-match)))
+                    (when (memq candidate dired-posframe-enable-modes)
+                      (setq mode candidate))))
+                t)))
+          (file-error nil))
+      (set-auto-mode-0 mode (eq mode 'fundamental-mode))
+      (goto-char (point-min)))))
 
 (defun dired-posframe--show ()
   "Show dired-posframe for current Dired item."
-  (setq dired-posframe--recent-show-point (point))
-  (setq dired-posframe--recent-show-buffer (current-buffer))
-  (let ((path (dired-get-filename nil 'noerror))
-        hide)
-    (with-current-buffer (get-buffer-create dired-posframe-buffer)
-      (let ((inhibit-read-only t))
-        (erase-buffer)
-        (cond
-         ((not path)
-          (setq hide t))
-         ((file-directory-p path)
-          (insert (with-current-buffer (dired-noselect path)
-                    (buffer-substring-no-properties (point-min) (point-max)))))
-         ((file-readable-p path)
-          (let ((size (file-attribute-size (file-attributes path))))
-            (if (< dired-posframe-file-size-limit size)
-                (insert (format "Exceeds limit; %dMB < %dMB"
-                                (/ dired-posframe-file-size-limit (* 1024 1024))
-                                (/ size (* 1024 1024))))
-              (insert-file-contents path)))))
-        (when path
-          (let* ((name (file-name-nondirectory path))
-                 (mode (assoc-default name auto-mode-alist #'string-match)))
-            (if (memq mode dired-posframe-enable-modes)
-                (set-auto-mode-0 mode)
-              (set-auto-mode-0 'fundamental-mode 'keep-mode-if-same))))))
-    (if hide
-        (dired-posframe--hide)
-      (dired-posframe--display dired-posframe-buffer))))
+  (setq dired-posframe--recent-context (dired-posframe--context))
+  (let ((path (and (derived-mode-p 'dired-mode) (dired-get-filename nil t)))
+        (switches (or (and (boundp 'dired-actual-switches) dired-actual-switches)
+                      dired-listing-switches)))
+    (if (and path
+             (posframe-workable-p)
+             (with-current-buffer (get-buffer-create dired-posframe-buffer)
+               (let ((default-directory (file-name-directory path)))
+                 (dired-posframe--insert-preview path switches))))
+        (dired-posframe--display dired-posframe-buffer)
+      (dired-posframe--hide)
+      nil)))
 
 ;;;###autoload
 (defun dired-posframe-show ()
   "Show dired-posframe manually without enabling `dired-posframe-mode'.
-To hide, please invoke `keyboard-quit'."
+To hide, invoke `keyboard-quit'."
   (interactive)
-  (dired-posframe--show)
-  (advice-add 'keyboard-quit :around #'dired-posframe--advice-hide-force))
+  (when (dired-posframe--show)
+    (advice-add 'keyboard-quit :before #'dired-posframe--advice-hide-force)))
 
 
 ;;; Advices
 
 (defun dired-posframe--advice-show (fn &rest args)
-  "Around advice for FN with ARGS."
-  (apply fn args)
-  (when dired-posframe-mode
-    (dired-posframe--show)))
+  "Call FN with ARGS and update the preview."
+  (prog1 (apply fn args)
+    (when (and dired-posframe-mode
+               (not (equal (dired-posframe--context) dired-posframe--recent-context)))
+      (dired-posframe--show))))
 
-(defun dired-posframe--advice-hide (fn &rest args)
-  "Around advice for FN with ARGS."
-  ;; `keyboard-quit' also quit this function!
-  ;; We exec anything before apply original function.
+(defun dired-posframe--advice-hide (&rest _args)
+  "Hide the preview before a Dired command or quit."
   (when dired-posframe-mode
-    (dired-posframe--hide))
-  (apply fn args))
+    (setq dired-posframe--recent-context (dired-posframe--context))
+    (dired-posframe--hide)))
 
-(defun dired-posframe--advice-hide-force (fn &rest args)
-  "Around advice for FN with ARGS."
-  ;; `keyboard-quit' also quit this function!
-  ;; We exec anything before apply original function.
-  (dired-posframe--hide)
-  (apply fn args))
+(defun dired-posframe--advice-hide-force (&rest _args)
+  "Dismiss a manually opened preview before quitting."
+  (dired-posframe--hide))
 
 
 ;;; Main
@@ -302,22 +331,33 @@ To hide, please invoke `keyboard-quit'."
     (dired-find-file     . dired-posframe--advice-hide)
     (keyboard-quit       . dired-posframe--advice-hide))
   "Alist for dired-posframe advice.
-See `dired-posframe--setup' and `dired-posframe--teardown'.")
+See `dired-posframe-setup' and `dired-posframe-teardown'.")
 
 (defun dired-posframe-setup ()
-  "Setup dired-posframe-mode."
+  "Set up dired-posframe in the current buffer."
+  (add-hook 'kill-buffer-hook #'dired-posframe-teardown nil t)
+  (add-hook 'change-major-mode-hook #'dired-posframe-teardown nil t)
   (pcase-dolist (`(,sym . ,fn) dired-posframe-advice-alist)
-    (advice-add sym :around fn)))
+    (advice-add sym (if (eq fn #'dired-posframe--advice-hide) :before :around) fn))
+  (dired-posframe--show))
 
 (defun dired-posframe-teardown ()
-  "Setup dired-posframe-mode."
-  (dired-posframe--hide)
-  (pcase-dolist (`(,sym . ,fn) dired-posframe-advice-alist)
-    (advice-remove sym fn)))
+  "Tear down dired-posframe in the current buffer."
+  (remove-hook 'kill-buffer-hook #'dired-posframe-teardown t)
+  (remove-hook 'change-major-mode-hook #'dired-posframe-teardown t)
+  (when (eq (current-buffer) (nth 1 dired-posframe--recent-context))
+    (dired-posframe--hide)
+    (setq dired-posframe--recent-context nil))
+  (unless (seq-some (lambda (buffer)
+                     (and (not (eq buffer (current-buffer)))
+                          (buffer-local-value 'dired-posframe-mode buffer)))
+                   (buffer-list))
+    (pcase-dolist (`(,sym . ,fn) dired-posframe-advice-alist)
+      (advice-remove sym fn))))
 
 ;;;###autoload
 (define-minor-mode dired-posframe-mode
-  "Enable dired-posframe-mode."
+  "Automatically preview the selected Dired item in a child frame."
   :lighter " dired-pf"
   :group 'dired-posframe
   (if dired-posframe-mode
