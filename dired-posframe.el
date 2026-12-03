@@ -223,7 +223,9 @@ Features:
                       handler
                     #'posframe-poshandler-point-bottom-left-corner))
          (poshandler
+          ;; Older posframe releases use set-frame-position directly.
           (if (and (fboundp 'set-frame-size-and-position-pixelwise)
+                   (fboundp 'posframe--set-frame-size-and-position)
                    dired-posframe-width dired-posframe-height
                    (memq style '(frame-top-right frame-bottom-left frame-bottom-right)))
               (apply-partially #'dired-posframe--inside-frame handler)
