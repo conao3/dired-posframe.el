@@ -23,7 +23,8 @@ Preview files in dired using posframe.
 - Preview files and directories without leaving dired
 - Image preview support
 - Configurable frame position, size, and appearance
-- Automatic mode detection for syntax highlighting
+- Optional syntax highlighting for selected major modes
+- Optional line limits and remote previews
 
 [[https://raw.githubusercontent.com/conao3/files/master/blob/dired-posframe.el/dired-posframe-image.png][https://raw.githubusercontent.com/conao3/files/master/blob/dired-posframe.el/dired-posframe-image.png]]
 
@@ -57,7 +58,15 @@ Press =C-g= to dismiss the preview.
 
 * Usage
 
-Enable =dired-posframe-mode= in any dired buffer. The preview will automatically appear as you move between files.
+Enable =dired-posframe-mode= in a Dired buffer. The preview appears as you move
+between entries. It needs a display that supports posframe child frames.
+
+Small text files, recognized images, and directory listings are previewed
+without visiting them. For symbolic links, the preview uses the target's
+contents and size. Files over the byte limit and unrecognized binary files
+show a short notice instead. Missing and unreadable entries have no preview.
+Remote previews are off by default so moving through Dired does not fetch
+files or start connections for the preview.
 
 * Customization
 
@@ -65,8 +74,10 @@ Enable =dired-posframe-mode= in any dired buffer. The preview will automatically
 
 | Variable                              | Default            | Description                                       |
 |---------------------------------------+--------------------+---------------------------------------------------|
-| =dired-posframe-file-size-limit=      | 1048576 (1MB)      | Maximum file size to preview (in bytes)           |
-| =dired-posframe-enable-modes=         | =(image-mode)=     | Major modes to enable in the preview buffer       |
+| =dired-posframe-file-size-limit=      | 1048576 (1 MiB)    | Maximum file size to preview (in bytes)           |
+| =dired-posframe-preview-line-limit=   | =nil=              | Number of text or directory lines to show         |
+| =dired-posframe-preview-remote-files= | =nil=              | Opt in to previews of remote entries              |
+| =dired-posframe-enable-modes=         | =(image-mode)=     | Major modes allowed in the preview buffer         |
 | =dired-posframe-style=                | =point=            | Positioning style for the frame                   |
 | =dired-posframe-font=                 | =nil=              | Font for the preview (nil uses current frame)     |
 | =dired-posframe-width=                | =80=               | Frame width in characters                         |
@@ -76,6 +87,16 @@ Enable =dired-posframe-mode= in any dired buffer. The preview will automatically
 | =dired-posframe-border-width=         | =1=                | Border width in pixels                            |
 | =dired-posframe-parameters=           | =nil=              | Additional frame parameters                       |
 | =dired-posframe-use-post-command-hook= | =t=               | Enable auto-show/hide on focus changes            |
+
+For example, show up to 20 lines and enable Emacs Lisp syntax highlighting:
+
+#+begin_src emacs-lisp
+(setq dired-posframe-preview-line-limit 20
+      dired-posframe-enable-modes '(image-mode emacs-lisp-mode))
+#+end_src
+
+The line limit adds a truncation notice only when there are more lines. It
+does not affect image previews or replace the file-size limit.
 
 ** Faces
 
@@ -100,6 +121,16 @@ Contributions are welcome. Please feel free to submit issues and pull requests.
 #+begin_src shell
 make test
 #+end_src
+
+The test suite uses built-in ERT and runs without a graphical display.
+If posframe is already available locally, bypass keg and package downloads:
+
+#+begin_src shell
+make test POSFRAME_DIR=/path/to/posframe
+make lint POSFRAME_DIR=/path/to/posframe
+#+end_src
+
+The offline lint target uses Emacs's built-in Checkdoc batch command.
 
 * License
 

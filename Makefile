@@ -7,6 +7,8 @@ PACKAGE_NAME := dired-posframe
 REPO_NAME    := dired-posframe.el
 
 EMACS        ?= emacs
+POSFRAME_DIR ?=
+ELISP_FILES  := $(PACKAGE_NAME).el $(PACKAGE_NAME)-tests.el
 
 ##################################################
 
@@ -27,11 +29,14 @@ help:
 	$(info ========)
 	$(info   - make clean    # Clean compiled files)
 	$(info )
-	$(info This Makefile required `keg`)
+	$(info Set POSFRAME_DIR to use a local posframe checkout instead of keg.)
 	$(info See https://github.com/$(REPO_USER)/$(REPO_NAME)#contribution)
 	$(info )
 
 ##############################
+
+ifeq ($(strip $(POSFRAME_DIR)),)
+RUN_EMACS := keg exec $(EMACS) --batch -L .
 
 build:
 	keg build
@@ -39,8 +44,21 @@ build:
 lint:
 	keg lint
 
-test: build
-	keg exec $(EMACS) --batch -l $(PACKAGE_NAME)-tests.el -f cort-test-run
-
 clean:
 	keg clean
+else
+RUN_EMACS := $(EMACS) -Q --batch -L "$(POSFRAME_DIR)" -L .
+
+build:
+	$(RUN_EMACS) --eval '(setq byte-compile-error-on-warn t)' \
+		-f batch-byte-compile $(ELISP_FILES)
+
+lint:
+	$(RUN_EMACS) -l checkdoc $(foreach f,$(ELISP_FILES),$(f) -f checkdoc-batch)
+
+clean:
+	$(RM) $(ELISP_FILES:.el=.elc)
+endif
+
+test: build
+	$(RUN_EMACS) -l ./$(PACKAGE_NAME)-tests.el -f ert-run-tests-batch-and-exit

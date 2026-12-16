@@ -44,20 +44,30 @@
   :link '(url-link :tag "Github" "https://github.com/conao3/dired-posframe.el"))
 
 (defcustom dired-posframe-file-size-limit (* 1 1024 1024)
-  "File size limit in Bytes.
-Large files are often binary files, resulting in slow performance.
-The default value is 1MB."
+  "Maximum file size to preview, in bytes.
+Larger files get a notice instead of having their contents read."
   :group 'dired-posframe
   :type 'integer)
 
+(defcustom dired-posframe-preview-line-limit nil
+  "Maximum number of text or directory lines to keep in a preview.
+A positive integer limits the preview to that many lines and adds a
+truncation notice when more lines exist.  Nil keeps all lines.
+This never truncates images or overrides the file-size limit."
+  :group 'dired-posframe
+  :type '(choice (const :tag "No line limit" nil) integer))
+
+(defcustom dired-posframe-preview-remote-files nil
+  "Whether to preview remote files and directories.
+Leave this nil to keep Dired navigation from opening remote connections
+or fetching remote file contents for a preview."
+  :group 'dired-posframe
+  :type 'boolean)
+
 (defcustom dired-posframe-enable-modes '(image-mode)
-  "Major mode automatically enabled.
-
-The dired-posframe can enable major mode to displays the file with
-the appropriate font lock and to display images as images rather
-than characters.
-
-You can enable it by listing `major-mode' in this variable."
+  "Major modes allowed in the preview buffer.
+Text previews use a matching mode from `auto-mode-alist' if listed
+here.  Include `image-mode' to display recognized image data as an image."
   :group 'dired-posframe
   :type 'sexp)
 
@@ -150,6 +160,8 @@ Preview placement is controlled by `dired-posframe-style'."
 (defvar dired-posframe-use-post-command-hook)
 (defvar dired-posframe--recent-context nil
   "Point, buffer and window for the last preview attempt.")
+(defvar dired-posframe--manual-source nil
+  "Source buffer of a manually displayed preview.")
 
 (defun dired-posframe--context ()
   "Return the current point, buffer and selected window."
@@ -245,53 +257,160 @@ Features:
      :min-height dired-posframe-min-height
      :min-width dired-posframe-min-width)))
 
+(defun dired-posframe--clear-manual-source ()
+  "Stop tracking the source buffer of a manual preview."
+  (when (buffer-live-p dired-posframe--manual-source)
+    (with-current-buffer dired-posframe--manual-source
+      (remove-hook 'kill-buffer-hook #'dired-posframe--hide-manual t)
+      (remove-hook 'change-major-mode-hook #'dired-posframe--hide-manual t)))
+  (setq dired-posframe--manual-source nil))
+
+(defun dired-posframe--hide-manual ()
+  "Dismiss the manual preview when its source buffer goes away."
+  (when (eq (current-buffer) (nth 1 dired-posframe--recent-context))
+    (setq dired-posframe--recent-context nil))
+  (dired-posframe--hide))
+
 (defun dired-posframe--hide ()
-  "Hide dired-posframe and remove any manual dismissal advice."
+  "Hide dired-posframe and stop tracking any manual preview."
+  (dired-posframe--clear-manual-source)
   (advice-remove 'keyboard-quit #'dired-posframe--advice-hide-force)
   (posframe-hide dired-posframe-buffer))
 
-(defun dired-posframe--insert-preview (path switches)
-  "Insert a preview of PATH, using SWITCHES for directory listings.
-Return non-nil when a preview is available."
-  (let ((inhibit-read-only t)
-        (mode 'fundamental-mode))
+(defun dired-posframe--text-preview (&optional mode)
+  "Return the current text as a preview, optionally with major MODE."
+  (goto-char (point-min))
+  (let ((limit dired-posframe-preview-line-limit))
+    (when (and (integerp limit) (> limit 0))
+      (forward-line limit)))
+  (cons (if (= (point) (point-min))
+            (buffer-string)
+          (concat (buffer-substring-no-properties (point-min) (point))
+                  (when (< (point) (point-max)) "[Preview truncated]\n")))
+        mode))
+
+(defun dired-posframe--size-notice (size)
+  "Return a preview notice for an oversized file of SIZE bytes."
+  (cons (format "Exceeds limit: %d bytes (limit: %d bytes)\n"
+                size dired-posframe-file-size-limit)
+        nil))
+
+(defun dired-posframe--file-mode (path target)
+  "Return an allowed major mode for PATH, falling back to TARGET."
+  (let ((mode (or (assoc-default path auto-mode-alist #'string-match)
+                  (assoc-default target auto-mode-alist #'string-match))))
+    (and (symbolp mode) (memq mode dired-posframe-enable-modes) mode)))
+
+(defun dired-posframe--prepare-file (path target size)
+  "Return a preview for PATH, which resolves to TARGET of SIZE bytes."
+  (let ((limit dired-posframe-file-size-limit))
+    (if (> size limit)
+        (dired-posframe--size-notice size)
+      (set-buffer-multibyte nil)
+      ;; Read raw bytes once.  In particular, don't expand compressed files,
+      ;; run format conversions, or interpret file-local variables.
+      (insert-file-contents-literally target nil 0 (1+ limit))
+      (cond
+       ((> (buffer-size) limit)
+        ;; The file grew between the metadata check and the read.
+        (cons (format "Exceeds limit: more than %d bytes\n" limit) nil))
+       ((and (memq 'image-mode dired-posframe-enable-modes)
+             (image-type-from-buffer))
+        (cons (buffer-string) 'image-mode))
+       (t
+        (let ((text (decode-coding-string
+                     (buffer-string)
+                     (detect-coding-region (point-min) (point-max) t)))
+              (mode (dired-posframe--file-mode path target)))
+          (if (string-match-p "[\0-\10\13\16-\37\177]" text)
+              (cons "Binary file: preview unavailable.\n" nil)
+            (erase-buffer)
+            (set-buffer-multibyte t)
+            (insert text)
+            (dired-posframe--text-preview
+             (unless (eq mode 'image-mode) mode)))))))))
+
+(defun dired-posframe--previewable-path-p (path)
+  "Return non-nil if PATH may be accessed for a preview."
+  (or dired-posframe-preview-remote-files (not (file-remote-p path))))
+
+(defun dired-posframe--prepare-preview (path switches)
+  "Return a (STRING . MODE) preview of PATH, or nil if unavailable.
+Use SWITCHES for directory listings.  A nil MODE means plain text.
+Do not visit files, activate major modes, or touch any display buffer."
+  (when (dired-posframe--previewable-path-p path)
+    (condition-case nil
+        (let ((target
+               ;; Don't let a local link start a remote lookup during
+               ;; resolution.  Some Emacs versions signal a plain error
+               ;; rather than a file-error for a cyclic link.
+               (let ((file-name-handler-alist
+                      (and dired-posframe-preview-remote-files
+                           file-name-handler-alist)))
+                 (ignore-errors (file-truename path)))))
+          (when (and target (dired-posframe--previewable-path-p target))
+            (with-temp-buffer
+              (let ((default-directory (file-name-directory target)))
+                (cond
+                 ((file-directory-p target)
+                  (when (file-accessible-directory-p target)
+                    (insert-directory (file-name-as-directory target) switches nil t)
+                    (dired-posframe--text-preview)))
+                 ((and (file-regular-p target) (file-readable-p target))
+                  (let ((attributes (file-attributes target)))
+                    (when attributes
+                      (dired-posframe--prepare-file
+                       path target (file-attribute-size attributes))))))))))
+      (file-error nil))))
+
+(defun dired-posframe--render-preview (preview)
+  "Render prepared PREVIEW in the current buffer."
+  (let* ((inhibit-read-only t)
+         (text (car preview))
+         (mode (or (cdr preview) 'fundamental-mode))
+         (enable-local-variables nil)
+         (enable-local-eval nil))
+    (widen)
+    (unless (eq major-mode 'fundamental-mode)
+      (fundamental-mode))
     (erase-buffer)
-    (prog1
-        (condition-case nil
-            (cond
-             ((file-directory-p path)
-              (when (file-accessible-directory-p path)
-                (insert-directory (file-name-as-directory path) switches nil t)
-                t))
-             ((and (file-regular-p path) (file-readable-p path))
-              (let ((size (file-attribute-size (file-attributes path))))
-                (if (< dired-posframe-file-size-limit size)
-                    (insert (format "Exceeds limit; %dMB < %dMB"
-                                    (/ dired-posframe-file-size-limit (* 1024 1024))
-                                    (/ size (* 1024 1024))))
-                  (insert-file-contents path)
-                  (let ((candidate (assoc-default path auto-mode-alist #'string-match)))
-                    (when (memq candidate dired-posframe-enable-modes)
-                      (setq mode candidate))))
-                t)))
-          (file-error nil))
-      (set-auto-mode-0 mode (eq mode 'fundamental-mode))
-      (goto-char (point-min)))))
+    (set-buffer-multibyte (not (eq mode 'image-mode)))
+    (insert text)
+    (goto-char (point-min))
+    (condition-case nil
+        (unless (set-auto-mode-0 mode (eq mode 'fundamental-mode))
+          (fundamental-mode))
+      (error
+       (fundamental-mode)
+       (when (eq mode 'image-mode)
+         (erase-buffer)
+         (set-buffer-multibyte t)
+         (insert "Image preview unavailable.\n"))))
+    (buffer-disable-undo)
+    (set-buffer-modified-p nil)
+    (setq buffer-read-only t)
+    (goto-char (point-min))))
 
 (defun dired-posframe--show ()
-  "Show dired-posframe for current Dired item."
-  (setq dired-posframe--recent-context (dired-posframe--context))
-  (let ((path (and (derived-mode-p 'dired-mode) (dired-get-filename nil t)))
-        (switches (or (and (boundp 'dired-actual-switches) dired-actual-switches)
-                      dired-listing-switches)))
-    (if (and path
-             (posframe-workable-p)
-             (with-current-buffer (get-buffer-create dired-posframe-buffer)
-               (let ((default-directory (file-name-directory path)))
-                 (dired-posframe--insert-preview path switches))))
-        (dired-posframe--display dired-posframe-buffer)
-      (dired-posframe--hide)
-      nil)))
+  "Show dired-posframe for the current Dired item."
+  (when (eq (window-buffer) (current-buffer))
+    (when (and dired-posframe--manual-source
+               (not (eq dired-posframe--manual-source (current-buffer))))
+      (dired-posframe--hide))
+    (setq dired-posframe--recent-context (dired-posframe--context))
+    (let* ((path (and (derived-mode-p 'dired-mode) (dired-get-filename nil t)))
+           (switches (or (and (boundp 'dired-actual-switches) dired-actual-switches)
+                         dired-listing-switches))
+           (preview (and path (posframe-workable-p)
+                         (dired-posframe--prepare-preview path switches))))
+      (if preview
+          (progn
+            (with-current-buffer (get-buffer-create dired-posframe-buffer)
+              (let ((default-directory (file-name-directory path)))
+                (dired-posframe--render-preview preview)))
+            (dired-posframe--display dired-posframe-buffer))
+        (dired-posframe--hide)
+        nil))))
 
 ;;;###autoload
 (defun dired-posframe-show ()
@@ -299,6 +418,10 @@ Return non-nil when a preview is available."
 To hide, invoke `keyboard-quit'."
   (interactive)
   (when (dired-posframe--show)
+    (dired-posframe--clear-manual-source)
+    (setq dired-posframe--manual-source (current-buffer))
+    (add-hook 'kill-buffer-hook #'dired-posframe--hide-manual nil t)
+    (add-hook 'change-major-mode-hook #'dired-posframe--hide-manual nil t)
     (advice-add 'keyboard-quit :before #'dired-posframe--advice-hide-force)))
 
 
@@ -313,7 +436,8 @@ To hide, invoke `keyboard-quit'."
 
 (defun dired-posframe--advice-hide (&rest _args)
   "Hide the preview before a Dired command or quit."
-  (when dired-posframe-mode
+  (when (and dired-posframe-mode
+             (eq (current-buffer) (nth 1 dired-posframe--recent-context)))
     (setq dired-posframe--recent-context (dired-posframe--context))
     (dired-posframe--hide)))
 
