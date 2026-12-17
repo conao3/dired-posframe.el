@@ -142,7 +142,20 @@ When 0, no border is showed."
 
 (defcustom dired-posframe-parameters nil
   "Alist of frame parameters passed to `posframe-show'.
-Preview placement is controlled by `dired-posframe-style'."
+Each element has the form (PARAMETER . VALUE), passed via
+`:override-parameters'.  For example, to add 8-pixel fringes and
+slight transparency:
+
+  (setq dired-posframe-parameters
+        \\='((left-fringe . 8)
+          (right-fringe . 8)
+          (alpha . 95)))
+
+Placement, size, and font parameters such as `left', `top', `width',
+`height', and `font' are overwritten by `posframe-show' after frame
+creation.  Use `dired-posframe-style' for placement (a built-in style
+symbol or a custom poshandler function), and `dired-posframe-width',
+`dired-posframe-height', and `dired-posframe-font' for size and font."
   :group 'dired-posframe
   :type '(alist :key-type symbol :value-type sexp))
 

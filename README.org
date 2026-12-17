@@ -85,7 +85,7 @@ files or start connections for the preview.
 | =dired-posframe-min-width=            | =80=               | Minimum frame width                               |
 | =dired-posframe-min-height=           | =nil=              | Minimum frame height                              |
 | =dired-posframe-border-width=         | =1=                | Border width in pixels                            |
-| =dired-posframe-parameters=           | =nil=              | Additional frame parameters                       |
+| =dired-posframe-parameters=           | =nil=              | Alist of extra frame parameters                   |
 | =dired-posframe-use-post-command-hook= | =t=               | Enable auto-show/hide on focus changes            |
 
 For example, show up to 20 lines and enable Emacs Lisp syntax highlighting:
@@ -97,6 +97,39 @@ For example, show up to 20 lines and enable Emacs Lisp syntax highlighting:
 
 The line limit adds a truncation notice only when there are more lines. It
 does not affect image previews or replace the file-size limit.
+
+** Frame Parameters and Positioning
+
+=dired-posframe-parameters= takes an alist of =(PARAMETER . VALUE)= pairs
+(the same structure as =default-frame-alist=) and passes it to =posframe-show=
+via =:override-parameters=. For example, to add 8-pixel fringes and place the
+preview in the top-right corner of the Emacs frame:
+
+#+begin_src emacs-lisp
+(setq dired-posframe-parameters '((left-fringe . 8)
+                                  (right-fringe . 8)
+                                  (alpha . 95))
+      dired-posframe-style 'frame-top-right)
+#+end_src
+
+Because =posframe-show= moves, resizes, and sets the font of the child frame
+after creating it, frame parameters such as =left=, =top=, =width=, =height=,
+and =font= in =dired-posframe-parameters= are overwritten. Use the dedicated
+options (=dired-posframe-width=, =dired-posframe-height=, =dired-posframe-font=)
+for size and font, and =dired-posframe-style= for placement.
+
+For custom placement (such as a 75% horizontal offset across the Emacs frame),
+set =dired-posframe-style= to a poshandler function that accepts the =info=
+plist described in =posframe-show= and returns pixel coordinates =(X . Y)=:
+
+#+begin_src emacs-lisp
+(setq dired-posframe-style
+      (lambda (info)
+        (let ((parent-width (plist-get info :parent-frame-width))
+              (posframe-width (plist-get info :posframe-width)))
+          (cons (max 0 (round (* 0.75 (- parent-width posframe-width))))
+                0))))
+#+end_src
 
 ** Faces
 
