@@ -36,3 +36,7 @@ jobs:
       - name: Run tests (allow failure)
         if: matrix.allow_failure == true
         run: 'make test || true'
+
+      - name: Run lint
+        if: matrix.emacs_version == '31.1'
+        run: 'make lint'
