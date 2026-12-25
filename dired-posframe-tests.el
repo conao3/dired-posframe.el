@@ -27,6 +27,7 @@
 
 (require 'cl-lib)
 (require 'ert)
+(require 'warnings)
 (require 'wid-edit)
 (require 'dired-posframe)
 
@@ -81,8 +82,11 @@
                  (plist-get args :poshandler))))
       (dolist (entry dired-posframe--styles)
         (let ((dired-posframe-style (car entry)))
-          (should (fboundp (cdr entry)))
-          (should (eq (dired-posframe--display "preview") (cdr entry)))))
+          ;; Posframe 0.7 lacks some handlers; those styles use the default.
+          (should (eq (dired-posframe--display "preview")
+                      (if (fboundp (cdr entry))
+                          (cdr entry)
+                        'posframe-poshandler-point-bottom-left-corner)))))
       (let ((dired-posframe-style 'window-top-right))
         (should (eq (dired-posframe--display "preview")
                     'posframe-poshandler-window-top-right-corner)))
@@ -281,6 +285,26 @@
         (should (equal events '(hide "preview")))
         (should-not (advice-member-p #'dired-posframe--advice-hide-force
                                      'keyboard-quit))))))
+
+(ert-deftest dired-posframe-test-warns-without-posframe-support ()
+  (dired-posframe-test--with-directory directory
+    (let ((file (dired-posframe-test--write directory "file.txt" "preview"))
+          (warnings nil))
+      (dired-posframe-test--with-dired directory
+        (cl-letf (((symbol-function 'posframe-workable-p) (lambda () nil))
+                  ((symbol-function 'display-warning)
+                   (lambda (_type message &rest _args) (push message warnings))))
+          (should (dired-goto-file file))
+          (should-not (call-interactively #'dired-posframe-show))
+          (should (= (length warnings) 1))
+          (should (string-match-p "posframe" (car warnings)))
+          (should-not (member "preview" events))
+          (should-not dired-posframe--manual-source)
+          (should-not (advice-member-p #'dired-posframe--advice-hide-force
+                                       'keyboard-quit))
+          (goto-char (point-min))
+          (should-not (call-interactively #'dired-posframe-show))
+          (should (= (length warnings) 1)))))))
 
 (ert-deftest dired-posframe-test-manual-preview-closes-with-source ()
   (dired-posframe-test--with-directory directory

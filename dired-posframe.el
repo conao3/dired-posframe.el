@@ -414,8 +414,11 @@ Do not visit files, activate major modes, or touch any display buffer."
     (let* ((path (and (derived-mode-p 'dired-mode) (dired-get-filename nil t)))
            (switches (or (and (boundp 'dired-actual-switches) dired-actual-switches)
                          dired-listing-switches))
-           (preview (and path (posframe-workable-p)
+           (workable (posframe-workable-p))
+           (preview (and path workable
                          (dired-posframe--prepare-preview path switches))))
+      (when (and path (not workable))
+        (warn "`posframe' can not be workable in your environment"))
       (if preview
           (progn
             (with-current-buffer (get-buffer-create dired-posframe-buffer)
