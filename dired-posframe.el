@@ -122,22 +122,22 @@ When nil, Using current frame's font as fallback."
                  number))
 
 (defcustom dired-posframe-min-width 80
-  "The width of dired-min-posframe."
+  "The minimum width of dired-posframe in columns."
   :group 'dired-posframe
-  :type '(choice (const :tag "non-width" nil)
+  :type '(choice (const :tag "Default minimum width" nil)
                  number))
 
 (defcustom dired-posframe-min-height nil
-  "The height of dired-min-posframe."
+  "The minimum height of dired-posframe in lines."
   :group 'dired-posframe
-  :type '(choice (const :tag "non-width" nil)
+  :type '(choice (const :tag "Default minimum height" nil)
                  number))
 
 (defcustom dired-posframe-border-width 1
-  "The border width used by dired-posframe.
-When 0, no border is showed."
+  "The border width of dired-posframe in pixels.
+Use 0 for no border."
   :group 'dired-posframe
-  :type '(choice (const :tag "non-width" nil)
+  :type '(choice (const :tag "Default border width" nil)
                  number))
 
 (defcustom dired-posframe-parameters nil
@@ -334,7 +334,9 @@ Features:
         (let ((text (decode-coding-string
                      (buffer-string)
                      (detect-coding-region (point-min) (point-max) t)))
-              (mode (dired-posframe--file-mode path target)))
+              ;; Image previews have already been handled above.
+              (mode (unless (equal dired-posframe-enable-modes '(image-mode))
+                      (dired-posframe--file-mode path target))))
           (if (string-match-p "[\0-\10\13\16-\37\177]" text)
               (cons "Binary file: preview unavailable.\n" nil)
             (erase-buffer)
