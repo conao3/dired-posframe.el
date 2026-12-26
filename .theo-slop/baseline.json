@@ -1,0 +1,69 @@
+{
+  "base": "2cb79cd3aa18f30d888cee971c113b54cea8f5a8",
+  "environment": "Codex Cloud, Debian 13 amd64, Emacs 30.1 nox, Posframe 1.5.4 (1a6a25c58559ef43821a071c43b23de5cbc3cc3a)",
+  "command": "make test POSFRAME_DIR=/tmp/board26633/posframe",
+  "timing": "Python perf_counter wall seconds including build, fresh batch processes, first run included",
+  "runs": [
+    {
+      "seconds": 21.55252,
+      "exit": 0,
+      "passed": 19,
+      "skipped": 0
+    },
+    {
+      "seconds": 24.360701,
+      "exit": 0,
+      "passed": 19,
+      "skipped": 0
+    },
+    {
+      "seconds": 22.532885,
+      "exit": 0,
+      "passed": 19,
+      "skipped": 0
+    },
+    {
+      "seconds": 20.885278,
+      "exit": 0,
+      "passed": 19,
+      "skipped": 0
+    },
+    {
+      "seconds": 23.702483,
+      "exit": 0,
+      "passed": 19,
+      "skipped": 0
+    },
+    {
+      "seconds": 21.32925,
+      "exit": 0,
+      "passed": 19,
+      "skipped": 0
+    },
+    {
+      "seconds": 23.621077,
+      "exit": 0,
+      "passed": 19,
+      "skipped": 0
+    },
+    {
+      "seconds": 23.499881,
+      "exit": 0,
+      "passed": 19,
+      "skipped": 0
+    },
+    {
+      "seconds": 19.682814,
+      "exit": 0,
+      "passed": 19,
+      "skipped": 0
+    },
+    {
+      "seconds": 21.115748,
+      "exit": 0,
+      "passed": 19,
+      "skipped": 0
+    }
+  ],
+  "median_seconds": 22.0427025
+}

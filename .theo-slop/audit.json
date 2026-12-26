@@ -1,0 +1,43 @@
+{
+  "stage": 1,
+  "scope": "Full review of .dir-locals.el, dired-posframe.el, dired-posframe-tests.el (19 ERT tests), Keg, Makefile, test.yml and actions.lock against README.org.",
+  "disposition": "Pending independent review. No deletions.",
+  "findings": [
+    {
+      "id": "F1",
+      "category": "test blind spot",
+      "location": "dired-posframe-tests.el:239-248, dired-posframe.el:363",
+      "title": "Remote resolution can go undetected",
+      "evidence": "The file-truename stub signals ert-test-failed inside ignore-errors. The resulting nil satisfies should-not. With TRAMP loaded and only the first previewable-path check forced true, the test still passes. Record the call in the stub and assert outside the handler. Keep the independent link and opt-in checks."
+    },
+    {
+      "id": "F2",
+      "category": "test isolation",
+      "location": "dired-posframe-tests.el:249-252",
+      "title": "The directory stub rejects unrelated paths",
+      "evidence": "The same mutation with cold TRAMP fails on file-directory-p for /home/agent/.cache during TRAMP initialization. Restrict the failure to the remote target and delegate other paths. This is a mutation result, not an observed baseline flake."
+    },
+    {
+      "id": "F3",
+      "category": "duplicated logic",
+      "location": "dired-posframe.el:311-315",
+      "title": "Unknown file modes can trigger two identical searches",
+      "evidence": "If path equals target and the first search misses, the fallback scans the same auto-mode-alist again. Preserve fallback for distinct symlink targets. See 10wh.md for the measured default configuration."
+    },
+    {
+      "id": "F4",
+      "category": "redundant wrapper",
+      "location": "dired-posframe.el:460-462",
+      "title": "Manual quit advice only forwards to hide",
+      "evidence": "keyboard-quit takes no arguments on Emacs 30.1. The wrapper discards arguments and calls dired-posframe--hide. Verify compatibility and advice identity before any consolidation. Tests check removal by symbol."
+    },
+    {
+      "id": "F5",
+      "category": "documentation bug",
+      "location": "dired-posframe.el:124-140",
+      "title": "Customize mislabels minimum height and border width",
+      "evidence": "Both nil choices display non-width. The minimum height and width docstrings also name dired-min-posframe. Use dimension-specific labels and the package name."
+    }
+  ],
+  "negative_checks": "No entire test is vacuous. No redundant explanatory comments, dead legacy paths or fixed sleeps found. The frame positioning branches depend on Emacs and Posframe capabilities. Both navigation paths matter when the global hook is disabled."
+}

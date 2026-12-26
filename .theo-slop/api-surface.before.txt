@@ -1,0 +1,29 @@
+Feature and customization group: dired-posframe
+Autoloaded interactive commands:
+  (dired-posframe-show)
+  (dired-posframe-mode &optional ARG)  buffer-local minor mode
+Functions:
+  (dired-posframe-setup)
+  (dired-posframe-teardown)
+Variables:
+  dired-posframe-mode
+  dired-posframe-mode-hook
+  dired-posframe-buffer
+  dired-posframe-advice-alist
+Faces:
+  dired-posframe
+  dired-posframe-border
+Custom options with defaults:
+  dired-posframe-file-size-limit 1048576
+  dired-posframe-preview-line-limit nil
+  dired-posframe-preview-remote-files nil
+  dired-posframe-enable-modes (image-mode)
+  dired-posframe-style point
+  dired-posframe-font nil
+  dired-posframe-width 80
+  dired-posframe-height 40
+  dired-posframe-min-width 80
+  dired-posframe-min-height nil
+  dired-posframe-border-width 1
+  dired-posframe-parameters nil
+  dired-posframe-use-post-command-hook t
