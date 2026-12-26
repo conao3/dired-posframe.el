@@ -1,0 +1,112 @@
+{
+  "stage": 2,
+  "base": "ebf3d0fe3a0de140c7869f8b10445a47e4eca02d",
+  "summary": {
+    "survived": 4,
+    "disproved": 1,
+    "vetoed": 0
+  },
+  "findings": [
+    {
+      "id": "F1",
+      "verdict": "survived",
+      "title": "Remote resolution can escape detection",
+      "location": "dired-posframe-tests.el:239-248",
+      "evidence": "With TRAMP preloaded, forcing only the first previewable-path check true and logging ert-fail showed 'Remote path was resolved' while ERT passed. At dired-posframe.el:363 ignore-errors turns that signal into nil, satisfying should-not. Record the attempted resolution, return nil from the stub for the remote fixture and assert the flag stayed clear outside the handler. Keep both later checks."
+    },
+    {
+      "id": "F2",
+      "verdict": "survived",
+      "title": "The link test rejects unrelated directory checks",
+      "location": "dired-posframe-tests.el:249-252",
+      "evidence": "Tried the same mutation in a fresh process without preloading TRAMP. The direct guard bypass delays TRAMP initialization until the link case. The backtrace shows file-directory-p on /home/agent/.cache triggering the remote-target failure. This is a reproducible false attribution under mutation. The unchanged suite passed. Delegate unrelated paths to the original predicate and keep the failure for the exact remote target."
+    },
+    {
+      "id": "F3",
+      "verdict": "survived",
+      "title": "Skip irrelevant text mode lookup under the default",
+      "location": "dired-posframe.el:311-346",
+      "evidence": "The only caller is --prepare-file. Recognized images return earlier, binary data gets a notice and the text branch discards image-mode. With exactly (image-mode) allowed, bypassing the lookup preserved output and exceeded 1.5x in all ten miss samples. Retain the original lookup for custom lists, including path precedence and fallback to distinct targets. Reject a separate equal-path guard as a general speed claim given the mixed timings below."
+    },
+    {
+      "id": "F4",
+      "verdict": "disproved",
+      "title": "Keep the manual quit advice",
+      "location": "dired-posframe.el:289-293, 431-462",
+      "evidence": "The wrapper is live. Manual show installs it and hide removes it by symbol. It accepts arbitrary advice arguments while hide takes none. The public advice alist uses a different, mode-conditional quit handler. Even though keyboard-quit takes no arguments here, replacing the wrapper would make existing removal assertions check an unused symbol. No demonstrated bug or measurable benefit justifies changing this lifecycle."
+    },
+    {
+      "id": "F5",
+      "verdict": "survived",
+      "title": "Correct misleading Customize metadata",
+      "location": "dired-posframe.el:124-140",
+      "evidence": "All three nil choices say non-width. Minimum height is measured in lines and border width in pixels. Both minimum docstrings name dired-min-posframe. README.org:85-87 and the distinct keywords in --display confirm the intended options. Correct the labels and package name only. Preserve values, types and defaults, including numeric zero for a disabled border."
+    }
+  ],
+  "benchmark": {
+    "unit": "ms per 200 preparations",
+    "columns": [
+      "original",
+      "skip equal fallback",
+      "skip default lookup"
+    ],
+    "samples": [
+      [
+        61.70022,
+        38.513644,
+        11.50478
+      ],
+      [
+        57.865074,
+        43.949111,
+        10.174787
+      ],
+      [
+        55.808625,
+        38.381014,
+        8.976612
+      ],
+      [
+        81.120829,
+        39.681883,
+        13.251682
+      ],
+      [
+        81.232704,
+        60.391755,
+        16.778173
+      ],
+      [
+        76.122074,
+        40.820829,
+        9.389995
+      ],
+      [
+        68.649728,
+        40.501608,
+        10.817465
+      ],
+      [
+        68.539532,
+        53.882795,
+        18.692888
+      ],
+      [
+        86.891526,
+        60.528344,
+        10.401377
+      ],
+      [
+        79.754851,
+        41.516562,
+        11.498411
+      ]
+    ],
+    "median_paired_speedup": [
+      1,
+      1.5281,
+      6.1693
+    ]
+  },
+  "workflow_actions_lock_needed": false
+}
