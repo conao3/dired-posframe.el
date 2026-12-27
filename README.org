@@ -6,46 +6,31 @@
 
 #+html: <p align="center"><a href="https://github.com/conao3/dired-posframe.el/actions/workflows/test.yml"><img src="https://github.com/conao3/dired-posframe.el/actions/workflows/test.yml/badge.svg?branch=master" alt="CI"></a> <a href="https://elispore.conao3.com/?q=repo:conao3/dired-posframe.el"><img src="https://img.shields.io/static/v1?label=elispore&message=dired-posframe.el&color=c96442" alt="Elispore"></a> <a href="https://github.com/conao3/dired-posframe.el/releases"><img src="https://img.shields.io/github/v/tag/conao3/dired-posframe.el" alt="Latest tag"></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/conao3/dired-posframe.el" alt="License"></a> <a href="dired-posframe.el"><img src="https://img.shields.io/badge/Emacs-26.1%2B-7F5AB6" alt="Emacs 26.1+"></a> <a href="https://github.com/conao3/dired-posframe.el/stargazers"><img src="https://img.shields.io/github/stars/conao3/dired-posframe.el?style=flat" alt="GitHub stars"></a></p>
 
-#+html: <p align="center"><a href="#installation">Installation</a> | <a href="#usage">Usage</a> | <a href="#customization">Customization</a> | <a href="#license">License</a></p>
+#+html: <p align="center"><a href="#quick-start">Quick Start</a> | <a href="#features">Features</a> | <a href="#customization">Customization</a> | <a href="#development">Development</a> | <a href="#license">License</a></p>
 
 #+html: <h1>dired-posframe.el</h1>
 
-Preview files in dired using posframe.
-
-* Overview
+Opening files one by one just to check their contents clutters your Emacs buffer list. =dired-posframe.el= previews text files, images, and directory listings in a floating [[https://github.com/tumashu/posframe][posframe]] child frame as you move through Dired, inspired by [[https://github.com/asok/peep-dired][peep-dired]].
 
 [[https://github.com/conao3/dired-posframe.el][https://raw.githubusercontent.com/conao3/files/master/blob/dired-posframe.el/dired-posframe.gif]]
 
-*dired-posframe* provides a quick file preview in dired buffers, inspired by [[https://github.com/asok/peep-dired][peep-dired]]. It displays file contents in a floating frame ([[https://github.com/tumashu/posframe][posframe]]) as you navigate through your directory listing.
+* Quick Start
 
-** Features
-
-- Preview files and directories without leaving dired
-- Image preview support
-- Configurable frame position, size, and appearance
-- Optional syntax highlighting for selected major modes
-- Optional line limits and remote previews
-
-[[https://raw.githubusercontent.com/conao3/files/master/blob/dired-posframe.el/dired-posframe-image.png][https://raw.githubusercontent.com/conao3/files/master/blob/dired-posframe.el/dired-posframe-image.png]]
-
-* Requirements
-
-- Emacs 26.1 or later
-- [[https://github.com/tumashu/posframe][posframe]] 0.7 or later
-
-* Installation
-
-** From MELPA
+Requires Emacs 26.1+, [[https://github.com/tumashu/posframe][posframe]] 0.7+, and a display that supports child frames.
 
 #+begin_src emacs-lisp
+;; Auto-preview in Dired (with leaf)
+(leaf dired-posframe
+  :ensure t
+  :hook (dired-mode-hook . dired-posframe-mode))
+
+;; Or with use-package
 (use-package dired-posframe
   :ensure t
   :hook (dired-mode . dired-posframe-mode))
 #+end_src
 
-** Manual Trigger
-
-If you prefer to trigger the preview manually rather than automatically:
+For manual preview on demand instead of automatic preview, bind =dired-posframe-show= and press =C-g= to dismiss:
 
 #+begin_src emacs-lisp
 (use-package dired-posframe
@@ -54,121 +39,53 @@ If you prefer to trigger the preview manually rather than automatically:
               ("C-*" . dired-posframe-show)))
 #+end_src
 
-Press =C-g= to dismiss the preview.
+* Features
 
-* Usage
+- Preview text files, recognized images, and subdirectories without visiting them
+- Follows symbolic links to show the target's contents and size
+- Protects responsiveness with a 1 MiB default size cap, binary-file notice, and remote previews disabled by default
+- Optional line limits and syntax highlighting for chosen major modes
+- Configurable child-frame size, border, font, parameters, and custom positioning handlers
 
-Enable =dired-posframe-mode= in a Dired buffer. The preview appears as you move
-between entries. It needs a display that supports posframe child frames.
-
-Small text files, recognized images, and directory listings are previewed
-without visiting them. For symbolic links, the preview uses the target's
-contents and size. Files over the byte limit and unrecognized binary files
-show a short notice instead. Missing and unreadable entries have no preview.
-Remote previews are off by default so moving through Dired does not fetch
-files or start connections for the preview.
+[[https://raw.githubusercontent.com/conao3/files/master/blob/dired-posframe.el/dired-posframe-image.png][https://raw.githubusercontent.com/conao3/files/master/blob/dired-posframe.el/dired-posframe-image.png]]
 
 * Customization
 
-** Variables
-
-| Variable                              | Default            | Description                                       |
-|---------------------------------------+--------------------+---------------------------------------------------|
-| =dired-posframe-file-size-limit=      | 1048576 (1 MiB)    | Maximum file size to preview (in bytes)           |
-| =dired-posframe-preview-line-limit=   | =nil=              | Number of text or directory lines to show         |
-| =dired-posframe-preview-remote-files= | =nil=              | Opt in to previews of remote entries              |
-| =dired-posframe-enable-modes=         | =(image-mode)=     | Major modes allowed in the preview buffer         |
-| =dired-posframe-style=                | =point=            | Positioning style for the frame                   |
-| =dired-posframe-font=                 | =nil=              | Font for the preview (nil uses current frame)     |
-| =dired-posframe-width=                | =80=               | Frame width in characters                         |
-| =dired-posframe-height=               | =40=               | Frame height in lines                             |
-| =dired-posframe-min-width=            | =80=               | Minimum frame width                               |
-| =dired-posframe-min-height=           | =nil=              | Minimum frame height                              |
-| =dired-posframe-border-width=         | =1=                | Border width in pixels                            |
-| =dired-posframe-parameters=           | =nil=              | Alist of extra frame parameters                   |
-| =dired-posframe-use-post-command-hook= | =t=               | Enable auto-show/hide on focus changes            |
-
-For example, show up to 20 lines and enable Emacs Lisp syntax highlighting:
+Common options:
 
 #+begin_src emacs-lisp
 (setq dired-posframe-preview-line-limit 20
-      dired-posframe-enable-modes '(image-mode emacs-lisp-mode))
-#+end_src
-
-The line limit adds a truncation notice only when there are more lines. It
-does not affect image previews or replace the file-size limit.
-
-** Frame Parameters and Positioning
-
-=dired-posframe-parameters= takes an alist of =(PARAMETER . VALUE)= pairs
-(the same structure as =default-frame-alist=) and passes it to =posframe-show=
-via =:override-parameters=. For example, to add 8-pixel fringes and place the
-preview in the top-right corner of the Emacs frame:
-
-#+begin_src emacs-lisp
-(setq dired-posframe-parameters '((left-fringe . 8)
-                                  (right-fringe . 8)
-                                  (alpha . 95))
+      dired-posframe-enable-modes '(image-mode emacs-lisp-mode)
       dired-posframe-style 'frame-top-right)
 #+end_src
 
-Because =posframe-show= moves, resizes, and sets the font of the child frame
-after creating it, frame parameters such as =left=, =top=, =width=, =height=,
-and =font= in =dired-posframe-parameters= are overwritten. Use the dedicated
-options (=dired-posframe-width=, =dired-posframe-height=, =dired-posframe-font=)
-for size and font, and =dired-posframe-style= for placement.
+| Variable                                | Default          | Description                                   |
+|-----------------------------------------+------------------+-----------------------------------------------|
+| =dired-posframe-file-size-limit=        | 1048576 (1 MiB)  | Maximum file size to preview (bytes)          |
+| =dired-posframe-preview-line-limit=     | =nil=            | Line cap for text and directory previews      |
+| =dired-posframe-preview-remote-files=   | =nil=            | Opt in to previews of remote entries          |
+| =dired-posframe-enable-modes=           | =(image-mode)=   | Major modes enabled in the preview buffer     |
+| =dired-posframe-style=                  | =point=          | Positioning style or custom poshandler        |
+| =dired-posframe-width= / =-height=      | =80= / =40=      | Frame width (chars) and height (lines)        |
+| =dired-posframe-border-width=           | =1=              | Border width in pixels                        |
 
-For custom placement (such as a 75% horizontal offset across the Emacs frame),
-set =dired-posframe-style= to a poshandler function that accepts the =info=
-plist described in =posframe-show= and returns pixel coordinates =(X . Y)=:
+See [[docs/customization.org][docs/customization.org]] for all variables (=min-width=, =min-height=, =font=, =parameters=, =use-post-command-hook=), custom poshandler examples, and faces (=dired-posframe=, =dired-posframe-border=).
 
-#+begin_src emacs-lisp
-(setq dired-posframe-style
-      (lambda (info)
-        (let ((parent-width (plist-get info :parent-frame-width))
-              (posframe-width (plist-get info :posframe-width)))
-          (cons (max 0 (round (* 0.75 (- parent-width posframe-width))))
-                0))))
-#+end_src
+* Development
 
-** Faces
-
-- =dired-posframe= - Main face for the preview frame
-- =dired-posframe-border= - Face for the frame border
-
-* Contributing
-
-Contributions are welcome. Please feel free to submit issues and pull requests.
-
-** Development Setup
-
-1. Clone the repository
-2. Install [[https://github.com/conao3/keg][keg]] for development tooling:
-   #+begin_src shell
-   git clone https://github.com/conao3/keg ~/.keg
-   export PATH="$HOME/.keg/bin:$PATH"
-   #+end_src
-
-** Testing
+Run ERT tests (works headless without a graphical display) with [[https://github.com/conao3/keg][keg]]:
 
 #+begin_src shell
 make test
 #+end_src
 
-The test suite uses built-in ERT and runs without a graphical display.
-If posframe is already available locally, bypass keg and package downloads:
+Run offline when =posframe= is already available locally:
 
 #+begin_src shell
 make test POSFRAME_DIR=/path/to/posframe
 make lint POSFRAME_DIR=/path/to/posframe
 #+end_src
 
-The offline lint target uses Emacs's built-in Checkdoc batch command.
-
 * License
 
-GPL-3.0. See [[https://github.com/conao3/dired-posframe.el/blob/master/LICENSE][LICENSE]] for details.
-
-* Author
-
-Naoya Yamashita ([[https://github.com/conao3][conao3]])
+GPL-3.0. See [[LICENSE][LICENSE]] for details. Copyright (C) conao3.
